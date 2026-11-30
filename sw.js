@@ -1,6 +1,6 @@
 /* Service worker: guarda os arquivos do app para abrir rápido e sem internet.
    As chamadas /api (dados e IA) nunca passam pelo cache. */
-const CACHE = 'lifemaxxing-v30';
+const CACHE = 'lifemaxxing-v31';
 const CACHE_EX = 'lifemaxxing-exercicios'; // fotos dos exercícios (ficam entre versões)
 const ARQUIVOS = ['./', './index.html', './styles.css', './app.js', './data.js', './fx.js', './pet.js', './logos.js', './exercicios.js', './vendor/motion-14.10.1.js', './manifest.json', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './sons/um-dia.mp3'];
 
@@ -25,4 +25,20 @@ self.addEventListener('fetch', (e) => {
       return r;
     }).catch(() => caches.match(e.request).then((m) => m || caches.match('./index.html')))
   );
+});
+
+// Aviso push (missão com tempo terminou com o app fechado)
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { corpo: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'Lifemaxxing', {
+    body: d.corpo || '', tag: d.tag || 'aviso', icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: './' }
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((x) => 'focus' in x);
+    return c ? c.focus() : self.clients.openWindow('./');
+  }));
 });

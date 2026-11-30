@@ -1644,8 +1644,53 @@ const duracaoParte = (h, i) => (h && h.partes[i] && Number(h.partes[i].duracaoMi
 function timerDe(iso, h, i) { const d = diaLer(iso); return d.timers ? d.timers[chaveParte(h, i)] : null; }
 function restanteMs(iso, h, i) { const t = timerDe(iso, h, i); return t ? t.inicio + duracaoParte(h, i) * 60000 - Date.now() : null; }
 const horaMin = (ms) => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-function iniciarTimer(h, i) { const d = dia(S.sim.data); d.timers = d.timers || {}; d.timers[chaveParte(h, i)] = { inicio: Date.now() }; salvar(); }
-function cancelarTimer(h, i) { const d = dia(S.sim.data); if (d.timers) delete d.timers[chaveParte(h, i)]; salvar(); }
+function iniciarTimer(h, i) { const d = dia(S.sim.data); d.timers = d.timers || {}; const inicio = Date.now(); d.timers[chaveParte(h, i)] = { inicio }; salvar(); agendarAviso(h, i, inicio + duracaoParte(h, i) * 60000); }
+function cancelarTimer(h, i) { const d = dia(S.sim.data); if (d.timers) delete d.timers[chaveParte(h, i)]; salvar(); cancelarAviso(h, i); }
+
+// Notificação push quando o tempo acaba com o app fechado (só na Vercel).
+// O servidor guarda o aviso no Supabase e um cron de lá dispara na hora certa.
+// No iPhone precisa do app instalado na tela de início (iOS 16.4+).
+const pushOk = () => location.protocol === 'https:' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const idAviso = (h, i) => `${S.sim.data}:${chaveParte(h, i)}`;
+function apiPush(corpo) {
+  return fetch('/api/push', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+}
+// Chame direto num toque (o iPhone só mostra o pedido de permissão assim)
+function pedirPermissaoPush() {
+  if (!pushOk() || Notification.permission !== 'default') return Promise.resolve(pushOk() ? Notification.permission : 'denied');
+  try { return Promise.resolve(Notification.requestPermission()); } catch (e) { return Promise.resolve('denied'); }
+}
+let pushInscrito = null;
+function inscreverPush() {
+  if (!pushOk() || Notification.permission !== 'granted') return Promise.resolve(false);
+  if (pushInscrito) return pushInscrito;
+  pushInscrito = (async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const { chave } = await (await fetch('/api/push', { credentials: 'same-origin', cache: 'no-store' })).json();
+    let sub = await reg.pushManager.getSubscription();
+    const atual = sub && sub.options && sub.options.applicationServerKey;
+    if (sub && atual && btoa(String.fromCharCode(...new Uint8Array(atual))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') !== chave) { await sub.unsubscribe(); sub = null; }
+    if (!sub) {
+      const bin = atob(chave.replace(/-/g, '+').replace(/_/g, '/'));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(bin, (c) => c.charCodeAt(0)) });
+    }
+    const r = await apiPush({ acao: 'inscrever', inscricao: sub.toJSON() });
+    return r.ok;
+  })().catch((e) => { console.warn('push', e); pushInscrito = null; return false; });
+  return pushInscrito;
+}
+function agendarAviso(h, i, quando) {
+  if (!pushOk() || !NUVEM.ativo) return;
+  const pt = h.partes[i];
+  pedirPermissaoPush().then((p) => {
+    if (p !== 'granted') return;
+    inscreverPush();
+    apiPush({ acao: 'agendar', id: idAviso(h, i), quando, titulo: `${pt.rotulo || h.nome}: tempo acabou!`, corpo: `Missão concluída. +${parteXp(h, i)} XP` }).catch(() => {});
+  });
+}
+function cancelarAviso(h, i) {
+  if (pushOk() && NUVEM.ativo) apiPush({ acao: 'cancelar', id: idAviso(h, i) }).catch(() => {});
+}
 // Missões do dia cujo tempo já acabou e ainda não foram concluídas
 function timersProntos(iso) {
   const d = S.dias[iso];
@@ -1689,6 +1734,7 @@ somEl();
 
 function concluirTempo(h, i) {
   tocarAviso();
+  if (document.visibilityState === 'visible') cancelarAviso(h, i); // app aberto: o som já avisa
   if (telaLivre() && UI.aba === 'hoje') { confirmarTarefa(h, i); toast(`${h.partes[i].rotulo || h.nome}: concluída!`); return; }
   const r = registrarParte(h, i);
   if (r.bau !== null && r.bau !== undefined) fila.push(() => modalBau(r.bau));
@@ -1708,7 +1754,7 @@ function abrirTarefaTempo(h, i) {
         <div><span class="eyebrow">Duração</span><b>${min} min</b></div>
         <div><span class="eyebrow">Termina</span><b>${horaMin(Date.now() + min * 60000)}</b></div>
       </div>
-      <p class="nota">O app marca a hora de início e conclui sozinho quando o tempo acabar, mesmo fechado. Com o app aberto, toca um som de aviso.</p>
+      <p class="nota">O app marca a hora de início e conclui sozinho quando o tempo acabar, mesmo fechado. Com o app aberto toca um som; fechado, chega uma notificação.</p>
       ${slideHtml('Deslize para começar')}`,
     (el) => montarSlide(el, () => {
       destravarSom(); iniciarTimer(h, i); fecharFolha(); render();
@@ -1724,7 +1770,7 @@ function abrirTarefaTempo(h, i) {
     <button class="btn ghost danger-tx" data-s="desistir">Desistir</button>`,
   (el) => {
     const ag = el.querySelector('[data-s="agora"]');
-    if (ag) ag.addEventListener('click', () => { tocarAviso(); confirmarTarefa(h, i); });
+    if (ag) ag.addEventListener('click', () => { tocarAviso(); cancelarAviso(h, i); confirmarTarefa(h, i); });
     el.querySelector('[data-s="desistir"]').addEventListener('click', () => {
       fecharFolha();
       confirmar('Desistir agora? O tempo é zerado e a missão volta a ficar pendente.', 'Desistir', () => { cancelarTimer(h, i); render(); });
@@ -4211,4 +4257,6 @@ window.addEventListener('online', () => { if (NUVEM.pendente) enviarAgora(); });
 // Service worker só funciona em http(s) (na Vercel). Abrindo o arquivo direto, é ignorado.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // já tem permissão: garante que este aparelho está inscrito (a chave pode ter mudado)
+  setTimeout(() => { if (NUVEM.ativo) inscreverPush(); }, 3000);
 }

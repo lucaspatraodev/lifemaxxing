@@ -46,3 +46,36 @@ revoke all on public.estado, public.estado_backup from anon, authenticated;
 
 -- Para voltar a uma cópia (troque o número):
 -- update public.estado set dados = (select dados from public.estado_backup where id = 123), versao = versao + 1 where id = 'principal';
+
+-- ---------------------------------------------------------------
+-- Avisos push: missão com tempo terminou (funciona com o app fechado)
+-- ---------------------------------------------------------------
+create table if not exists public.push_inscricoes (
+  endpoint  text primary key,
+  dados     jsonb not null,
+  criado_em timestamptz not null default now()
+);
+alter table public.push_inscricoes enable row level security;
+
+create table if not exists public.avisos (
+  id         text primary key,
+  quando     timestamptz not null,
+  titulo     text,
+  corpo      text,
+  enviado_em timestamptz
+);
+alter table public.avisos enable row level security;
+create index if not exists avisos_pendentes on public.avisos (quando) where enviado_em is null;
+
+grant select, insert, update, delete on public.push_inscricoes, public.avisos to service_role;
+revoke all on public.push_inscricoes, public.avisos from anon, authenticated;
+
+-- A cada 20 s, se houver aviso vencido, chama a Vercel para enviar.
+-- Troque o endereço se o seu app estiver em outro domínio.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+select cron.unschedule('lifemaxxing-avisos') where exists (select 1 from cron.job where jobname = 'lifemaxxing-avisos');
+select cron.schedule('lifemaxxing-avisos', '20 seconds', $$
+  select net.http_get('https://lifemaxxing-beta.vercel.app/api/push?enviar=1')
+   where exists (select 1 from public.avisos where enviado_em is null and quando <= now())
+$$);

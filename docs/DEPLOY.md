@@ -183,3 +183,13 @@ vercel dev               # abre em http://localhost:3000
 ```
 
 Sem a Vercel, dá para abrir o `index.html` direto no navegador: o app roda só no navegador, em modo teste, sem coach.
+
+## Avisos push (missão com tempo)
+
+Quando uma missão com tempo termina com o app fechado, chega uma notificação no celular.
+
+1. No Supabase, abra o **SQL Editor** e rode a parte "Avisos push" do fim de [`supabase/schema.sql`](../supabase/schema.sql). Ela cria as tabelas `push_inscricoes` e `avisos` e um cron (pg_cron + pg_net) que, a cada 20 s, chama `/api/push?enviar=1` quando há aviso vencido. Se o app estiver em outro domínio, troque o endereço no `cron.schedule`.
+2. No iPhone, o app precisa estar instalado na tela de início (Compartilhar › Adicionar à Tela de Início), iOS 16.4 ou mais novo.
+3. Ao deslizar para começar uma missão com tempo, o app pede permissão de notificação na primeira vez.
+
+As chaves VAPID são derivadas da chave secreta do Supabase. Para usar chaves próprias, defina `VAPID_PRIVATE_KEY` (32 bytes em base64url) na Vercel.

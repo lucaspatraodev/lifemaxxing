@@ -53,3 +53,15 @@ export async function gravarEstado(dados, versaoBase) {
   const linhas = await r.json();
   return linhas.length ? { versao: linhas[0].versao } : { conflito: true };
 }
+
+// Chamada genérica à API REST (usada pelos avisos push)
+export async function rest(caminho, { method = 'GET', body, prefer } = {}) {
+  const { url, chave } = cfg();
+  const r = await fetch(`${url}/rest/v1/${caminho}`, {
+    method, headers: cabecalhos(chave, prefer ? { Prefer: prefer } : {}),
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!r.ok) throw await falha(r);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
