@@ -2514,6 +2514,7 @@ function fixosEditorHtml() {
   return `
     <label class="inline">Entrada<input type="number" inputmode="decimal" value="${q.entrada}" data-qf="entrada" id="qf-entrada"></label>
     <label class="inline">Travado da anterior<input type="number" inputmode="decimal" value="${q.travadoAnterior || 0}" data-qf="travado" id="qf-travado"></label>
+    <label class="inline">Liberado da anterior<input type="number" inputmode="decimal" value="${q.saldoAnterior || 0}" data-qf="saldo" id="qf-saldo"></label>
     ${q.fixos.map((fx, i) => `
       <div class="fixo-ed q">
         <button class="check-box ${fx.pago ? 'on' : ''}" data-a="pagarFixo" data-k="${i}" aria-label="Pago">${ic('check')}</button>
@@ -3760,6 +3761,7 @@ document.addEventListener('change', (e) => {
     const q = S.quinzena, [a, b] = el.dataset.qf.split('|');
     mudarQuinzena(q, () => {
       if (a === 'entrada') q.entrada = Math.max(0, Number(el.value) || 0);
+      else if (a === 'saldo') q.saldoAnterior = Math.max(0, Number(el.value) || 0); // disponível que veio da anterior (entra no saque e no montante)
       else if (a === 'travado') q.travadoAnterior = Math.max(0, Number(el.value) || 0); // corrige o que veio da anterior (ex.: já foi gasto)
       else q.fixos[a][b] = b === 'valor' ? Math.max(0, Number(el.value) || 0) : el.value;
     });
