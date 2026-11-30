@@ -2732,7 +2732,8 @@ function pendenteSaque(q = S.quinzena) {
   const bruto = Math.max(0, f.disponivel - doXpBloco + doXp) + (corte ? corte.valor : 0);
   const teto = naQuinzena ? Math.max(0, tetoAcumulado(q, alvo) - q.sacado - f.descontos) : bruto;
   const total = Math.max(0, Math.min(bruto, teto));
-  return { alvo, naQuinzena, hoje: alvo === iso, total, bruto, teto, xpNovo, doXp, porXp, baus, cortes, corte, antes, r, cheio: liberadoXp(q) >= capPote(q, 'xp') };
+  const bonusCurto = soma(S.xpLog.filter((e) => e.id.startsWith('cb:') && entre(e.data, q.inicio, q.fim) && (!ult || e.data >= ult.data)).map((e) => e.xp));
+  return { bonusCurto, alvo, naQuinzena, hoje: alvo === iso, total, bruto, teto, xpNovo, doXp, porXp, baus, cortes, corte, antes, r, cheio: liberadoXp(q) >= capPote(q, 'xp') };
 }
 function cardPendente() {
   const p = pendenteSaque();
@@ -2743,7 +2744,7 @@ function cardPendente() {
     <span class="eyebrow">Pendente para sacar · ${quando}</span>
     <div class="pend-topo"><b class="pend-valor">${brl(p.total)}</b><span class="pend-xp">${ic('star')} ${num(p.xpNovo)} XP</span></div>
     <div class="pend-lista">
-      ${linha('XP', `${num(p.xpNovo)} XP desde o último saque`, p.doXp)}
+      ${linha('XP', `${num(p.xpNovo)} XP desde o último saque${p.bonusCurto ? ` · inclui +${num(p.bonusCurto)} XP de bônus de saque curto (+${(S.config.saqueCurto || {}).bonusXp}%)` : ''}`, p.doXp)}
       ${p.cortes || p.corte ? linha('Dias bons', p.corte ? `${p.corte.bons} de ${p.corte.total} dias · corte ${SEMANA_CURTA[diaSemana(somaDias(p.alvo, -1))]} à meia-noite` : 'corte de hoje', p.cortes) : ''}
       ${p.baus ? linha('Baús', '', p.baus) : ''}
       ${p.antes > 0.009 ? linha('Sobra de antes', 'liberado e ainda não sacado', p.antes) : ''}
@@ -2901,6 +2902,7 @@ function renderProgresso() {
       ['habitos', 'check', 'Hábitos', `${minimos().length} obrigações · ${extras().length} bônus`],
       ['desafios', 'target', 'Desafios', (() => { const a = listaDesafios().filter((dz) => dz.status === 'ativo').length, t = listaDesafios().length; return t ? `${a} em andamento · ${t - a} anteriores` : 'Nenhum desafio ainda'; })()],
       ['orcamento', 'wallet', 'Orçamento', 'Entradas e fixos padrão'],
+      ['saque-curto', 'bolt', 'Saque curto', `+${(S.config.saqueCurto || {}).bonusXp ?? 50}% de XP quando o saque cai a menos de ${(S.config.saqueCurto || {}).dias ?? 2} dias do pagamento`],
       ['logo', 'image', 'Logo e pet', `Logo ${S.config.logo || 2} · ${esc((S.config.pet || {}).nome || 'João Frango')}`],
       ['ia', 'spark', 'IA do coach', CHAT.provedores && CHAT.provedores.length ? 'Escolher a IA' : 'Gemini, Groq ou OpenAI'],
       ['modo', 'calendar', 'Modo', S.sim.teste ? 'Teste (simulador)' : 'Valendo'],
@@ -2977,6 +2979,7 @@ function renderAjustes() {
     <label class="inline">Valor do ticket<input type="number" value="${c.delivery.ticket}" data-cfg="delivery.ticket" data-num></label>
     <label class="inline">Dias bons para 1 ticket<input type="number" value="${c.delivery.diasSeguidos}" data-cfg="delivery.diasSeguidos" data-num></label>
   </section>
+  <h3 class="sec" id="aj-saque-curto">Saque curto</h3>
   <section class="card form">
     <label class="inline">Bônus de XP do saque curto (%)<input type="number" value="${(c.saqueCurto || {}).bonusXp ?? 50}" data-cfg="saqueCurto.bonusXp" data-num></label>
     <label class="inline">Saque curto: menos de quantos dias<input type="number" value="${(c.saqueCurto || {}).dias ?? 2}" data-cfg="saqueCurto.dias" data-num></label>
