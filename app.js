@@ -615,6 +615,14 @@ function criarDesafio(nome, dias, modelo) {
   if (modelo) dz.modelo = modelo;
   listaDesafios().unshift(dz); salvar(); return dz;
 }
+// Fecha o desafio como completo e paga do pote (até o saldo que tiver)
+function concluirDesafio(dz, iso) {
+  const p = poteD(), pago = Math.min(dz.recompensa, p.saldo);
+  p.saldo -= pago;
+  if (pago > 0) { p.log.unshift({ data: iso, xp: -pago, rotulo: dz.nome, ref: 'dz:' + dz.id }); addXp('dz:' + dz.id, iso, pago, 'Desafio: ' + dz.nome); }
+  dz.status = 'concluido'; dz.pago = pago; dz.fim = iso;
+  return pago;
+}
 // Marca (ou desmarca) hoje; completou todos os dias: paga do pote
 function tickDesafio(id) {
   const dz = listaDesafios().find((x) => x.id === id), iso = S.sim.data;
@@ -622,14 +630,7 @@ function tickDesafio(id) {
   dz.ticks = dz.ticks || {};
   if (dz.ticks[iso]) { delete dz.ticks[iso]; salvar(); return { marcou: false }; }
   dz.ticks[iso] = true;
-  let pago = 0;
-  if (ticksDesafio(dz) >= dz.dias) {
-    const p = poteD();
-    pago = Math.min(dz.recompensa, p.saldo);
-    p.saldo -= pago;
-    if (pago > 0) { p.log.unshift({ data: iso, xp: -pago, rotulo: dz.nome, ref: 'dz:' + dz.id }); addXp('dz:' + dz.id, iso, pago, 'Desafio: ' + dz.nome); }
-    dz.status = 'concluido'; dz.pago = pago; dz.fim = iso;
-  }
+  const pago = ticksDesafio(dz) >= dz.dias ? concluirDesafio(dz, iso) : 0;
   salvar();
   return { marcou: true, concluiu: dz.status === 'concluido', pago, faltou: dz.status === 'concluido' ? dz.recompensa - pago : 0 };
 }
@@ -2786,6 +2787,7 @@ function renderProgresso() {
     ${[
       ['voce', 'sliders', 'Perfil', `${esc(S.config.nome)} · dormir ${S.config.horaDormir}`],
       ['habitos', 'check', 'Hábitos', `${minimos().length} obrigações · ${extras().length} bônus`],
+      ['desafios', 'target', 'Desafios', (() => { const a = listaDesafios().filter((dz) => dz.status === 'ativo').length, t = listaDesafios().length; return t ? `${a} em andamento · ${t - a} anteriores` : 'Nenhum desafio ainda'; })()],
       ['orcamento', 'wallet', 'Orçamento', 'Entradas e fixos padrão'],
       ['logo', 'image', 'Logo e pet', `Logo ${S.config.logo || 2} · ${esc((S.config.pet || {}).nome || 'João Frango')}`],
       ['ia', 'spark', 'IA do coach', CHAT.provedores && CHAT.provedores.length ? 'Escolher a IA' : 'Gemini, Groq ou OpenAI'],
@@ -2801,6 +2803,10 @@ function renderAjustes() {
   const hab = habitos().map((h) => `
     <button class="hist" data-a="editarHabito" data-h="${h.id}"><span class="task-ic">${ic(h.icone)}</span>
       <span class="task-tx"><b>${esc(h.nome)}</b><small>${h.tipo === 'minimo' ? 'Mínimo' : 'Extra'} · ${h.xp} XP · ${h.partes.map((p) => PERIODOS[p.periodo] || 'Todos').join(', ')}</small></span>${ic('next')}</button>`).join('');
+
+  const dzs = listaDesafios().map((dz) => `
+    <button class="hist" data-a="editarDesafio" data-id="${dz.id}"><span class="task-ic">${ic(dz.status === 'concluido' ? 'trophy' : dz.status === 'falhou' ? 'x' : 'target')}</span>
+      <span class="task-tx"><b>${esc(dz.nome)}</b><small>${dz.status === 'ativo' ? `${ticksDesafio(dz)} de ${dz.dias} dias · até ${dataCurta(fimDesafio(dz))}` : dz.status === 'concluido' ? `${dz.dias} dias · completo` : `${dz.dias} dias · quebrou no dia ${ticksDesafio(dz) + 1}`}</small></span>${ic('next')}</button>`).join('');
 
   const orc = (k, rot) => {
     const o = c.orcamento[k];
@@ -2846,6 +2852,9 @@ function renderAjustes() {
 
   <h3 class="sec" id="aj-habitos">Hábitos</h3>
   <section class="card list">${hab}<button class="link" data-a="editarHabito" data-h="">${ic('plus')} Novo hábito</button></section>
+
+  <h3 class="sec" id="aj-desafios">Desafios</h3>
+  <section class="card list">${dzs || '<p class="nota">Nenhum desafio ainda.</p>'}<button class="link" data-a="abrirDesafios">${ic('plus')} Novo desafio</button></section>
 
   <h3 class="sec" id="aj-orcamento">Orçamento</h3>
   <p class="nota">Padrão usado quando cada quinzena abre. Para mudar só a quinzena atual, use Grana › Fixos.</p>
@@ -2939,6 +2948,49 @@ function abrirEditarHabito(id) {
     const ap = el.querySelector('[data-s="apagar"]');
     if (ap) ap.addEventListener('click', () => confirmar(`Apagar o hábito ${h.nome}?`, 'Apagar', () => {
       S.config.habitos = S.config.habitos.filter((x) => x.id !== h.id);
+      salvar(); fecharFolha(); render();
+    }));
+  });
+}
+
+// Editar um desafio: nome, dias (só em andamento) e excluir
+function abrirEditarDesafio(id) {
+  const dz = listaDesafios().find((x) => x.id === id); if (!dz) return;
+  const ativo = dz.status === 'ativo', feitos = ticksDesafio(dz), min = Math.max(1, feitos);
+  const st = ativo ? `Em andamento · ${feitos} de ${dz.dias} dias` : dz.status === 'concluido' ? `Completo · +${dz.pago || 0} XP` : `Quebrou no dia ${feitos + 1}`;
+  abrirFolha(`
+    <div class="sheet-head"><span class="sheet-ic">${ic('target')}</span><div><span class="eyebrow">Editar desafio</span><h3>${esc(dz.nome)}</h3></div></div>
+    <div class="form">
+      <label>Nome<input type="text" maxlength="40" data-f="nome" value="${esc(dz.nome)}"></label>
+      ${ativo ? `<label>Dias<input type="number" inputmode="numeric" min="${min}" max="365" data-f="dias" value="${dz.dias}"></label>
+      <p class="nota" data-s="info"></p>` : `<p class="nota">${st}. A quantidade de dias só muda em desafios em andamento.</p>`}
+    </div>
+    <div class="row2"><button class="btn ghost danger-tx" data-s="apagar">Excluir</button><button class="btn" data-s="salvar">Salvar</button></div>`,
+  (el) => {
+    const inDias = el.querySelector('[data-f="dias"]');
+    const lerDias = () => Math.min(365, Math.max(min, Math.round(Number(inDias.value)) || dz.dias));
+    const info = () => {
+      const d = lerDias();
+      el.querySelector('[data-s="info"]').textContent = `${feitos} de ${d} dias feitos · termina ${dataCurta(somaDias(dz.inicio, d - 1))} · +${recompensaPrevista(d)} XP ao completar` + (d <= feitos ? '. Com esse total ele já fica completo.' : '');
+    };
+    if (inDias) { inDias.addEventListener('input', info); info(); }
+    el.querySelector('[data-s="salvar"]').addEventListener('click', () => {
+      const nome = el.querySelector('[data-f="nome"]').value.trim();
+      if (!nome) return toast('Dê um nome ao desafio');
+      if (dz.status === 'concluido' && nome !== dz.nome) S.xpLog.forEach((e) => { if (e.id === 'dz:' + dz.id) e.rotulo = 'Desafio: ' + nome; });
+      dz.nome = nome;
+      let msg = 'Desafio salvo';
+      if (ativo) {
+        const d = lerDias();
+        if (d !== dz.dias) {
+          dz.dias = d; dz.recompensa = recompensaPrevista(d);
+          if (feitos >= d) { const pago = concluirDesafio(dz, S.sim.data); msg = `Desafio completo! +${pago} XP`; }
+        }
+      }
+      salvar(); fecharFolha(); render(); toast(msg);
+    });
+    el.querySelector('[data-s="apagar"]').addEventListener('click', () => confirmar(`Excluir o desafio "${dz.nome}"?${dz.status === 'concluido' && dz.pago ? ' O XP já ganho continua.' : ''}`, 'Excluir', () => {
+      S.desafios = listaDesafios().filter((x) => x.id !== dz.id);
       salvar(); fecharFolha(); render();
     }));
   });
@@ -3702,6 +3754,7 @@ const acoes = {
 
   // ajustes
   editarHabito(el) { abrirEditarHabito(el.dataset.h); },
+  editarDesafio(el) { abrirEditarDesafio(el.dataset.id); },
   editarFrase(el) { abrirEditarFrase(Number(el.dataset.i)); },
   petPadrao() { S.config.pet.imagem = ''; salvar(); render(); },
   addFixo(el) { S.config.orcamento[el.dataset.k].fixos.push({ id: 'f_' + uid(), nome: 'Novo fixo', valor: 0 }); salvar(); render(); },
