@@ -88,6 +88,7 @@ valor esperado por baú = 1,7b  →  15 baús pagam, em média, o pote inteiro
 - **Cortes:** à meia-noite que começa a terça (paga os dias bons de sexta a segunda, 1 parte) e a sexta (paga os de terça a quinta, 2 partes). A sexta tem +20% com a semana toda boa e +20% com 3 treinos, sem passar do pote.
 - **Saque:** um por terça e sexta, depois das obrigações da manhã. Pode ser total ou parcial.
 - **Teto do saque:** sobe uma fatia por saque (terça 1, sexta 2) até 100% no último da quinzena. O que passar do teto fica para o próximo saque.
+- **Saque curto:** se o primeiro saque da quinzena cai a menos de 2 dias do pagamento (ex.: pagamento segunda 30, saque terça), o XP dos dias antes dele ganha +50%, inclusive o que já tinha sido feito. Fica no XP como "Bônus de saque curto" e libera dinheiro pelo pote de XP normalmente. Os dois números mudam em Ajustes › Orçamento (`saqueCurto` em data.js).
 
 ## 6. Fim da quinzena
 

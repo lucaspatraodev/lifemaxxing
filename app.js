@@ -236,9 +236,42 @@ function maiorSequencia() {
 function addXp(id, data, xp, rotulo) {
   if (!xp || S.xpLog.some((e) => e.id === id)) return 0;
   S.xpLog.push({ id, data, xp, rotulo });
+  if (!id.startsWith('cb:')) atualizarBonusCurto(data);
   return xp;
 }
-function removeXp(id) { S.xpLog = S.xpLog.filter((e) => e.id !== id); }
+function removeXp(id) {
+  const e = S.xpLog.find((x) => x.id === id);
+  S.xpLog = S.xpLog.filter((x) => x.id !== id);
+  if (e && !id.startsWith('cb:')) atualizarBonusCurto(e.data);
+}
+
+// Saque curto: o pagamento caiu perto do primeiro saque (ex.: dia 30 numa segunda e o saque
+// é terça). Os dias antes desse saque ganham um bônus de XP (padrão +50%, em Ajustes), sobre
+// tudo o que foi feito no dia, inclusive o que já estava registrado.
+function diasBonusCurto(q = S.quinzena) {
+  const cfg = S.config.saqueCurto;
+  if (!q || !cfg || !Number(cfg.bonusXp)) return [];
+  const primeiro = saquesDaQuinzena(q)[0];
+  if (!primeiro) return [];
+  const dias = intervalo(inicioUtil(q), somaDias(primeiro, -1));
+  return dias.length && dias.length < (Number(cfg.dias) || 2) ? dias : [];
+}
+function atualizarBonusCurto(iso) {
+  if (!S || !S.quinzena) return;
+  const id = 'cb:' + iso;
+  S.xpLog = S.xpLog.filter((e) => e.id !== id);
+  if (!diasBonusCurto().includes(iso)) return;
+  const pct = Number(S.config.saqueCurto.bonusXp);
+  const base = soma(S.xpLog.filter((e) => e.data === iso).map((e) => e.xp));
+  const xp = Math.round((base * pct) / 100);
+  if (xp > 0) S.xpLog.push({ id, data: iso, xp, rotulo: `Bônus de saque curto (+${pct}%)`});
+}
+// Recalcula o bônus da quinzena inteira (ao abrir o app ou mudar o ajuste)
+function recalcularBonusCurto() {
+  const q = S.quinzena; if (!q) return;
+  const dias = new Set([...diasBonusCurto(q), ...S.xpLog.filter((e) => e.id.startsWith('cb:') && entre(e.data, q.inicio, q.fim)).map((e) => e.data)]);
+  dias.forEach(atualizarBonusCurto);
+}
 const xpTotal = () => soma(S.xpLog.map((e) => e.xp));
 const xpEntre = (a, b) => soma(S.xpLog.filter((e) => entre(e.data, a, b)).map((e) => e.xp));
 const xpDoDia = (iso) => xpEntre(iso, iso);
@@ -2944,6 +2977,11 @@ function renderAjustes() {
     <label class="inline">Valor do ticket<input type="number" value="${c.delivery.ticket}" data-cfg="delivery.ticket" data-num></label>
     <label class="inline">Dias bons para 1 ticket<input type="number" value="${c.delivery.diasSeguidos}" data-cfg="delivery.diasSeguidos" data-num></label>
   </section>
+  <section class="card form">
+    <label class="inline">Bônus de XP do saque curto (%)<input type="number" value="${(c.saqueCurto || {}).bonusXp ?? 50}" data-cfg="saqueCurto.bonusXp" data-num></label>
+    <label class="inline">Saque curto: menos de quantos dias<input type="number" value="${(c.saqueCurto || {}).dias ?? 2}" data-cfg="saqueCurto.dias" data-num></label>
+    <p class="nota">Quando o primeiro saque da quinzena chega em menos desses dias depois do pagamento, o XP desses dias ganha o bônus (inclusive o que já foi feito).</p>
+  </section>
 
   <h3 class="sec" id="aj-categorias">Categorias de gasto</h3>
   <section class="card cats-aj"><div class="chips">${categorias().map((c) => `<span class="chip cat-x">${esc(c)}<button data-a="apagarCategoria" data-c="${esc(c)}" aria-label="Apagar ${esc(c)}">${ic('x')}</button></span>`).join('')}</div>
@@ -2961,6 +2999,7 @@ function renderAjustes() {
     <div><b>Baú do dia</b><span>O primeiro bônus de cada dia abre um baú: vazio, ${brl(bauBase())}, ${brl(bauBase() * 3)} ou ${brl(bauBase() * 8)}. Em média, a quinzena paga o pote inteiro.</span></div>
     <div><b>Corte</b><span>Meia-noite que começa a terça (dias bons de sex a seg) e a sexta (ter a qui). O valor do saque fecha aí.</span></div>
     <div><b>Saque</b><span>Um por terça e sexta, depois das obrigações da manhã. O XP da manhã ainda entra.</span></div>
+    <div><b>Saque curto</b><span>Primeiro saque a menos de ${(c.saqueCurto || {}).dias ?? 2} dias do pagamento: +${(c.saqueCurto || {}).bonusXp ?? 50}% de XP nesses dias</span></div>
     <div><b>Teto do saque</b><span>Sobe aos poucos: terça 1 fatia, sexta 2 fatias do montante; 100% no último saque. O excedente vai para o próximo.</span></div>
     <div><b>Não liberado no fim</b><span>Continua travado e soma no dinheiro livre da próxima quinzena</span></div>
     <div><b>Caixa de viagem</b><span>Custo fixo (R$300), liberado inteiro no dia do pagamento, para hospedagem e os custos mais pesados</span></div>
@@ -3881,6 +3920,7 @@ document.addEventListener('change', (e) => {
     o[path[0]] = el.dataset.num !== undefined ? Math.max(0, Number(el.value) || 0) : el.value;
     if (['garrafaMl', 'metaAguaMl'].includes(path[0])) reconstruirAgua();
     if (el.dataset.cfg.startsWith('delivery')) calcularPotes(S.quinzena);
+    if (el.dataset.cfg.startsWith('saqueCurto')) recalcularBonusCurto();
     salvar(); render();
   } else if (el.dataset.orc) {
     const [k, a, b] = el.dataset.orc.split('|');
@@ -4206,6 +4246,8 @@ function migrar() {
     salvar();
   }
   // motivos novos (5 por hábito: aparência e como você se sente) para os hábitos padrão
+  if (!S.config.saqueCurto) { S.config.saqueCurto = clone(DADOS_INICIAIS.saqueCurto); salvar(); }
+  if (S.quinzena) { recalcularBonusCurto(); salvarLocal(); } // retroativo ao que já foi feito
   if (!S.config.migracoes.includes('motivos6')) {
     S.config.habitos.forEach((h) => { const pad = DADOS_INICIAIS.habitos.find((x) => x.id === h.id); if (pad) h.motivos = clone(pad.motivos); });
     S.config.migracoes.push('motivos6');

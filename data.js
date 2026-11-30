@@ -40,6 +40,9 @@ const DADOS_INICIAIS = {
   xpBonusAlvoDia: 150,
 
   delivery: { total: 60, ticket: 30, diasSeguidos: 4 },
+  // Saque curto: primeiro saque da quinzena a menos de "dias" dias do pagamento (ex.: dia 30 numa
+  // segunda e o saque na terça). O XP desses dias ganha "bonusXp"% (retroativo ao que já foi feito).
+  saqueCurto: { dias: 2, bonusXp: 50 },
 
   // Orçamento das duas quinzenas. "santos: true" marca a Caixa de viagem (liberada inteira no pagamento).
   orcamento: {
