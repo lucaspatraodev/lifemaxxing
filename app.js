@@ -1655,7 +1655,40 @@ function timersProntos(iso) {
     return h && !parteFeita(iso, h, Number(i)) && Date.now() >= t.inicio + duracaoParte(h, Number(i)) * 60000 ? [h, Number(i)] : null;
   }).filter(Boolean);
 }
+// Aviso sonoro quando uma missão com tempo termina (sons/um-dia.mp3).
+// iPhone só deixa tocar som depois de um toque na tela: o primeiro toque "destrava"
+// o player (toca mudo e pausa) e daí em diante ele pode tocar sozinho.
+// O mp3 vira um blob na memória (evita pedidos parciais do Safari e funciona offline).
+const SOM = { el: null, pronto: false, tocando: false };
+function somEl() {
+  if (SOM.el) return SOM.el;
+  SOM.el = new Audio(); SOM.el.preload = 'auto';
+  SOM.el.addEventListener('ended', () => { SOM.tocando = false; });
+  fetch('sons/um-dia.mp3').then((r) => r.blob()).then((b) => { SOM.el.src = URL.createObjectURL(b); })
+    .catch(() => { SOM.el.src = 'sons/um-dia.mp3'; });
+  return SOM.el;
+}
+function destravarSom() {
+  if (SOM.pronto || SOM.tocando) return;
+  const a = somEl(); if (!a.src) return;
+  a.muted = true;
+  const p = a.play();
+  if (p && p.then) p.then(() => { if (!SOM.tocando) { a.pause(); a.currentTime = 0; } a.muted = false; SOM.pronto = true; }).catch(() => { a.muted = false; });
+}
+function tocarAviso() {
+  const a = somEl(); if (!a.src) return;
+  a.muted = false; a.currentTime = 0; SOM.tocando = true;
+  const p = a.play(); if (p && p.catch) p.catch(() => { SOM.tocando = false; });
+}
+// Qualquer toque destrava o som; se o aviso estiver tocando, um toque para a música
+document.addEventListener('pointerdown', () => {
+  if (SOM.tocando && SOM.el && SOM.el.currentTime > 1) { SOM.el.pause(); SOM.tocando = false; return; }
+  destravarSom();
+}, true);
+somEl();
+
 function concluirTempo(h, i) {
+  tocarAviso();
   if (telaLivre() && UI.aba === 'hoje') { confirmarTarefa(h, i); toast(`${h.partes[i].rotulo || h.nome}: concluída!`); return; }
   const r = registrarParte(h, i);
   if (r.bau !== null && r.bau !== undefined) fila.push(() => modalBau(r.bau));
@@ -1675,10 +1708,10 @@ function abrirTarefaTempo(h, i) {
         <div><span class="eyebrow">Duração</span><b>${min} min</b></div>
         <div><span class="eyebrow">Termina</span><b>${horaMin(Date.now() + min * 60000)}</b></div>
       </div>
-      <p class="nota">O app marca a hora de início e conclui sozinho quando o tempo acabar, mesmo fechado.</p>
+      <p class="nota">O app marca a hora de início e conclui sozinho quando o tempo acabar, mesmo fechado. Com o app aberto, toca um som de aviso.</p>
       ${slideHtml('Deslize para começar')}`,
     (el) => montarSlide(el, () => {
-      iniciarTimer(h, i); fecharFolha(); render();
+      destravarSom(); iniciarTimer(h, i); fecharFolha(); render();
       toast(`Valendo! Termina às ${horaMin(Date.now() + min * 60000)}`);
     }));
   }
@@ -1691,7 +1724,7 @@ function abrirTarefaTempo(h, i) {
     <button class="btn ghost danger-tx" data-s="desistir">Desistir</button>`,
   (el) => {
     const ag = el.querySelector('[data-s="agora"]');
-    if (ag) ag.addEventListener('click', () => confirmarTarefa(h, i));
+    if (ag) ag.addEventListener('click', () => { tocarAviso(); confirmarTarefa(h, i); });
     el.querySelector('[data-s="desistir"]').addEventListener('click', () => {
       fecharFolha();
       confirmar('Desistir agora? O tempo é zerado e a missão volta a ficar pendente.', 'Desistir', () => { cancelarTimer(h, i); render(); });
