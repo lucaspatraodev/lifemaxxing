@@ -2513,6 +2513,7 @@ function fixosEditorHtml() {
   const q = S.quinzena;
   return `
     <label class="inline">Entrada<input type="number" inputmode="decimal" value="${q.entrada}" data-qf="entrada" id="qf-entrada"></label>
+    <label class="inline">Travado da anterior<input type="number" inputmode="decimal" value="${q.travadoAnterior || 0}" data-qf="travado" id="qf-travado"></label>
     ${q.fixos.map((fx, i) => `
       <div class="fixo-ed q">
         <button class="check-box ${fx.pago ? 'on' : ''}" data-a="pagarFixo" data-k="${i}" aria-label="Pago">${ic('check')}</button>
@@ -2521,8 +2522,9 @@ function fixosEditorHtml() {
         <button class="icon-sm" data-a="qRemFixo" data-i="${i}" aria-label="Remover">${ic('x')}</button>
       </div>`).join('')}
     <button class="link" data-a="qAddFixo">${ic('plus')} Fixo</button>
-    <div class="fixo total"><span class="task-tx"><b>Dinheiro livre</b><small>entrada menos fixos${q.fator < 1 ? ` × ${Math.round(q.fator * 100)}% (começou dia ${paraData(inicioUtil(q)).getDate()})` : ''}${q.travadoAnterior ? ` + ${brl(q.travadoAnterior)} travados da anterior` : ''}</small></span><b data-livre>${brl(q.livre)}</b></div>`;
+    <div class="fixo total"><span class="task-tx"><b>Dinheiro livre</b><small data-livre-sub>${livreSub(q)}</small></span><b data-livre>${brl(q.livre)}</b></div>`;
 }
+const livreSub = (q) => `entrada menos fixos${q.fator < 1 ? ` × ${Math.round(q.fator * 100)}% (começou dia ${paraData(inicioUtil(q)).getDate()})` : ''}${q.travadoAnterior ? ` + ${brl(q.travadoAnterior)} travados da anterior` : ''}`;
 
 function renderGranaFixos() {
   const q = S.quinzena;
@@ -3758,9 +3760,11 @@ document.addEventListener('change', (e) => {
     const q = S.quinzena, [a, b] = el.dataset.qf.split('|');
     mudarQuinzena(q, () => {
       if (a === 'entrada') q.entrada = Math.max(0, Number(el.value) || 0);
+      else if (a === 'travado') q.travadoAnterior = Math.max(0, Number(el.value) || 0); // corrige o que veio da anterior (ex.: já foi gasto)
       else q.fixos[a][b] = b === 'valor' ? Math.max(0, Number(el.value) || 0) : el.value;
     });
     document.querySelectorAll('[data-livre]').forEach((x) => { x.textContent = brl(q.livre); });
+    document.querySelectorAll('[data-livre-sub]').forEach((x) => { x.textContent = livreSub(q); });
   }
 });
 
