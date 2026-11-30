@@ -1,6 +1,6 @@
 /* =========================================================
    Lifemaxxing — logos do João Frango (traço laranja, fundo preto)
-   5 opções. A escolhida fica em Ajustes › Logo (S.config.logo).
+   6 opções (a 6 é a imagem do galo em icons/logo-galo.png). A escolhida fica em Ajustes › Logo (S.config.logo).
    Desenhos originais do galo surfista do app.
    ========================================================= */
 'use strict';
@@ -23,6 +23,7 @@ const LOGO_PARTES = {
 };
 
 function logoSvg(n = 1, tam = 64) {
+  if (n === 6) return `<svg viewBox="0 0 512 512" width="${tam}" height="${tam}" role="img" aria-label="Logo do Lifemaxxing"><clipPath id="logo-galo-clip"><rect width="512" height="512" rx="116"/></clipPath><image href="icons/logo-galo.png" width="512" height="512" clip-path="url(#logo-galo-clip)"/></svg>`;
   const fundo = '<rect width="512" height="512" rx="116" fill="#0A0A0A"/>';
   const g = (corpo, sw = 16) => `<g fill="none" stroke="${LOGO_COR}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${corpo}</g>`;
   let corpo = '';
@@ -66,4 +67,4 @@ function logoSvg(n = 1, tam = 64) {
   return `<svg viewBox="0 0 512 512" width="${tam}" height="${tam}" role="img" aria-label="Logo do Lifemaxxing">${fundo}${corpo}</svg>`;
 }
 
-const LOGO_NOMES = ['Perfil', 'Na prancha', 'Sobre a onda', 'De frente', 'Selo'];
+const LOGO_NOMES = ['Perfil', 'Na prancha', 'Sobre a onda', 'De frente', 'Selo', 'Galo'];

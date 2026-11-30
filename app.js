@@ -1239,7 +1239,7 @@ function render() {
   const view = $('#view');
   view.innerHTML = telas[UI.aba]();
   const logoEl = $('.appbar-logo');
-  if (logoEl && logoEl.dataset.n !== String(S.config.logo || 2)) { logoEl.innerHTML = logoSvg(S.config.logo || 2, 30); logoEl.dataset.n = String(S.config.logo || 2); }
+  if (logoEl && logoEl.dataset.n !== String(S.config.logo || 6)) { logoEl.innerHTML = logoSvg(S.config.logo || 6, 30); logoEl.dataset.n = String(S.config.logo || 6); }
   const trocou = UI.ultimaAba !== UI.aba;
   if (trocou) { // entrada ao trocar de aba: cascata e progresso enchendo (ou fade simples sem Motion)
     if (!FX.entrarTela(view)) { view.classList.remove('entra'); void view.offsetWidth; view.classList.add('entra'); }
@@ -1638,7 +1638,7 @@ function renderHoje() {
       <p>${dataLonga(iso)}</p>
     </div>
     <button class="avatar-pet" data-a="pet" aria-label="${esc(pet.nome || 'João Frango')}">
-      ${pet.imagem ? `<img src="${pet.imagem}" alt="">` : logoSvg(S.config.logo || 2, 52)}
+      ${pet.imagem ? `<img src="${pet.imagem}" alt="">` : logoSvg(S.config.logo || 6, 52)}
       <span class="pet-fala" hidden></span>
     </button>
   </header>
@@ -2903,7 +2903,7 @@ function renderProgresso() {
       ['desafios', 'target', 'Desafios', (() => { const a = listaDesafios().filter((dz) => dz.status === 'ativo').length, t = listaDesafios().length; return t ? `${a} em andamento · ${t - a} anteriores` : 'Nenhum desafio ainda'; })()],
       ['orcamento', 'wallet', 'Orçamento', 'Entradas e fixos padrão'],
       ['saque-curto', 'bolt', 'Saque curto', `+${(S.config.saqueCurto || {}).bonusXp ?? 50}% de XP quando o saque cai a menos de ${(S.config.saqueCurto || {}).dias ?? 2} dias do pagamento`],
-      ['logo', 'image', 'Logo e pet', `Logo ${S.config.logo || 2} · ${esc((S.config.pet || {}).nome || 'João Frango')}`],
+      ['logo', 'image', 'Logo e pet', `Logo ${S.config.logo || 6} · ${esc((S.config.pet || {}).nome || 'João Frango')}`],
       ['ia', 'spark', 'IA do coach', CHAT.provedores && CHAT.provedores.length ? 'Escolher a IA' : 'Gemini, Groq ou OpenAI'],
       ['modo', 'calendar', 'Modo', S.sim.teste ? 'Teste (simulador)' : 'Valendo'],
       ['regras', 'book', 'Regras', 'XP, saques, baús e potes']
@@ -3009,7 +3009,7 @@ function renderAjustes() {
   </section>
 
   <h3 class="sec" id="aj-logo">Logo</h3>
-  <section class="card logos">${[1, 2, 3, 4, 5].map((k) => `<button class="logo-op ${(c.logo || 2) === k ? 'on' : ''}" data-a="logo" data-n="${k}" aria-label="Logo ${k}: ${LOGO_NOMES[k - 1]}">${logoSvg(k, 54)}<small>${k}</small></button>`).join('')}</section>
+  <section class="card logos">${[1, 2, 3, 4, 5, 6].map((k) => `<button class="logo-op ${(c.logo || 6) === k ? 'on' : ''}" data-a="logo" data-n="${k}" aria-label="Logo ${k}: ${LOGO_NOMES[k - 1]}">${logoSvg(k, 54)}<small>${k}</small></button>`).join('')}</section>
 
   <h3 class="sec">Pet</h3>
   <section class="card form pet-ajuste">
@@ -4140,6 +4140,7 @@ function migrar() {
   if (!S.config.pet) S.config.pet = { nome: 'João Frango', imagem: '' };
   S.config.migracoes = S.config.migracoes || [];
   if (!S.config.migracoes.includes('logo2')) { S.config.logo = 2; S.config.migracoes.push('logo2'); }
+  if (!S.config.migracoes.includes('logo6')) { S.config.logo = 6; S.config.migracoes.push('logo6'); }
   S.config.migracoes = S.config.migracoes || [];
   if (!S.config.bloqueio) { S.config.bloqueio = clone(DADOS_INICIAIS.bloqueio); salvarLocal(); }
   // bloqueios antigos (sem partes): tira dos potes agora, na proporção do que falta liberar
